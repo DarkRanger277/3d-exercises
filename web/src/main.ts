@@ -54,19 +54,30 @@ const profile = () => state.profiles[state.active]
 
 document.body.innerHTML = `
 <style>
-  html,body{height:auto!important;min-height:100%;overflow:visible!important;background:#111418!important;color-scheme:dark}
-  body{margin:0;padding:0;color:#eef;font-family:system-ui,sans-serif}
-  h3,h4{color:#eef}
-  #app{max-width:560px;margin:auto;padding:12px}
-  #view{width:100%;height:46vh;display:block;border-radius:12px;background:#1b2027;touch-action:none}
-  .row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}
-  button,select,input{font:inherit;padding:10px;border-radius:10px;border:1px solid #333c48;background:#1b2027;color:inherit}
-  input{width:70px}
-  .on{background:#2f6fed;border-color:#2f6fed}
-  h4{margin:16px 0 4px}
-  #list button{display:block;width:100%;text-align:left;margin:6px 0}
+  html,body{height:auto!important;min-height:100%;overflow:visible!important;background:#0b0e13!important;color-scheme:dark}
+  body{margin:0;padding:0;color:#f2f5fa;font-family:system-ui,-apple-system,Roboto,sans-serif}
+  #app{max-width:560px;margin:auto;padding:16px 16px 40px}
+  header{display:flex;justify-content:space-between;align-items:baseline}
+  h1{margin:0 0 8px;font-size:26px;letter-spacing:-.5px}
+  h1 span{color:#c6f94e}
+  #info{font-size:12px;color:#8b95a7}
+  .row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;align-items:center}
+  button,select,input{font:inherit;font-size:15px;padding:11px 14px;border-radius:12px;border:1px solid #252c38;background:#151a23;color:inherit}
+  select{flex:1}
+  input{flex:1;width:0}
+  .on,#done,#next{background:#c6f94e;border-color:#c6f94e;color:#0b0e13;font-weight:700}
+  #view{width:100%;height:42vh;display:block;border-radius:20px;background:radial-gradient(circle at 50% 30%,#263041,#121721);touch-action:none}
+  h3{margin:12px 0 0;font-size:20px}
+  #tip{font-size:13px;color:#8b95a7}
+  h4{margin:24px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:1.5px;color:#c6f94e}
+  #list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;margin:8px 0;padding:14px 16px;border-radius:16px}
+  #list small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#8b95a7}
+  #list b{font-weight:600}
+  #list i{font-style:normal;font-size:12px;white-space:nowrap;padding:5px 9px;border-radius:8px;background:#232b38}
+  #next{width:100%;margin-top:16px}
 </style>
 <div id="app">
+  <header><h1>Môj<span>Tréning</span></h1><div id="info"></div></header>
   <div class="row"><select id="profile"></select><button id="add">+ Profil</button><button id="home"></button><button id="sex"></button></div>
   <div class="row">
     <select id="length"><option value="day">Jeden deň</option><option value="week">Týždeň</option><option value="month">Mesiac</option></select>
@@ -128,6 +139,7 @@ function button(text: string, onclick: () => void, on = false) {
 
 function render() {
   if (!catalog.length) return
+  $('info').textContent = `v3 · ${catalog.length} cvikov`
   const p = profile()
   save('gym-state2', state)
   $('home').textContent = state.home ? '🏠 Doma' : '🏋️ Fitko'
@@ -158,11 +170,20 @@ function render() {
     const rows = plans[p.weeks[week]][day % 3].map((slot) => {
       const e = pick(slot, p.shift + week * 7 + day * 2, used)
       if (e) { used.add(e.id); first ??= e }
-      const b = button(`${slots[slot][0]}: ${e ? `${e.name} · 3 × 8–12` : 'nenašiel sa cvik'}`, () => {
+      const b = button('', () => {
         if (!e) return
         void show(e)
         $('view').scrollIntoView({ behavior: 'smooth' })
       })
+      const text = document.createElement('span')
+      const label = document.createElement('small')
+      label.textContent = slots[slot][0]
+      const title2 = document.createElement('b')
+      title2.textContent = e ? e.name : 'nenašiel sa cvik'
+      text.append(label, title2)
+      const sets = document.createElement('i')
+      sets.textContent = '3 × 8–12'
+      b.append(text, sets)
       return b
     })
     return [title, ...rows]
