@@ -13,6 +13,10 @@ const slots: Record<string, [string, RegExp]> = {
   hams: ['Zadné stehná', /hamstring/i],
   glutes: ['Zadok', /glute/i],
   core: ['Brucho a stred', /core|abs|obliq/i],
+  calves: ['Lýtka', /calves|calf/i],
+  forearms: ['Predlaktia', /forearm/i],
+  adductors: ['Vnútorné stehná', /adductor/i],
+  traps: ['Trapézy', /traps/i],
 }
 
 // každá partia má 3 rôzne dni, ktoré sa v týždni striedajú
@@ -21,11 +25,16 @@ const plans: Record<string, string[][]> = {
   'Vrch tela': [['chest', 'back', 'shoulders', 'triceps', 'biceps'], ['back', 'chest', 'biceps', 'shoulders', 'core'], ['shoulders', 'back', 'chest', 'triceps', 'biceps']],
   'Nohy a zadok': [['quads', 'glutes', 'hams', 'quads', 'core'], ['glutes', 'hams', 'quads', 'glutes'], ['hams', 'quads', 'glutes', 'hams', 'core']],
   'Ruky': [['biceps', 'triceps', 'biceps', 'triceps'], ['triceps', 'biceps', 'shoulders', 'triceps'], ['biceps', 'shoulders', 'triceps', 'biceps']],
-  'Chrbát': [['back', 'back', 'back', 'biceps'], ['back', 'back', 'shoulders', 'core'], ['back', 'biceps', 'back', 'back']],
-  'Hrudník': [['chest', 'chest', 'chest', 'triceps'], ['chest', 'chest', 'shoulders', 'core'], ['chest', 'triceps', 'chest', 'chest']],
-  'Ramená': [['shoulders', 'shoulders', 'shoulders', 'core'], ['shoulders', 'shoulders', 'triceps'], ['shoulders', 'back', 'shoulders', 'shoulders']],
-  'Brucho': [['core', 'core', 'core', 'core'], ['core', 'core', 'core', 'glutes'], ['core', 'core', 'back', 'core']],
 }
+
+// jeden sval = 4 cviky len naň
+const singles: [string, string][] = [
+  ['Biceps', 'biceps'], ['Triceps', 'triceps'], ['Predlaktia', 'forearms'], ['Hrudník', 'chest'], ['Chrbát', 'back'],
+  ['Trapézy', 'traps'], ['Ramená', 'shoulders'], ['Brucho', 'core'], ['Zadok', 'glutes'], ['Predné stehná', 'quads'],
+  ['Zadné stehná', 'hams'], ['Vnútorné stehná', 'adductors'], ['Lýtka', 'calves'],
+]
+const groups = Object.keys(plans)
+for (const [name, slot] of singles) plans[name] = Array.from({ length: 3 }, () => [slot, slot, slot, slot])
 
 const weekdays: Record<number, string[]> = {
   2: ['Pondelok', 'Štvrtok'],
@@ -50,7 +59,7 @@ const save = (key: string, value: unknown) => {
 }
 
 const state = read('gym-state2', { home: false, sex: 'male', active: 0, week: 0, profiles: [fresh('Môj plán')] })
-const log = read<Record<string, { kg: number; reps: number }>>('gym-log', {})
+const log = read<Record<string, { kg: number; reps: number; sets?: number }>>('gym-log', {})
 const done = read<Record<string, boolean>>('gym-done', {})
 const profile = () => state.profiles[state.active]
 
@@ -134,6 +143,27 @@ function pick(slot: string, turn: number, used: Set<string>): Exercise | undefin
   return undefined
 }
 
+// poradie je dôležité: prvý vzor, ktorý sa zhoduje s názvom cviku, vyhrá
+const guides: [RegExp, string[]][] = [
+  [/leg-curl|nordic/, ['Boky drž pritlačené a stred spevnený.', 'Pokrč kolená a pritiahni päty k zadku.', 'Vracaj sa pomaly, bez švihu.']],
+  [/leg-extension/, ['Sadni si tak, aby kolená boli v osi stroja.', 'Vystri nohy a hore krátko zadrž.', 'Spúšťaj pomaly.']],
+  [/calf/, ['Postav sa na špičky čo najvyššie.', 'Hore zadrž sekundu.', 'Päty spusti pomaly do natiahnutia.']],
+  [/lunge|split-squat|step-up/, ['Urob dosť dlhý krok, trup drž vzpriamený.', 'Klesaj kolmo dole, predné koleno smeruje nad špičku.', 'Zatlač do celej prednej nohy a vstaň.']],
+  [/squat|leg-press/, ['Chodidlá na šírku ramien, špičky mierne von.', 'Nádych, boky dozadu a dole, kolená tlač v smere špičiek.', 'Chrbát rovný, päty na zemi alebo opierke. S výdychom hore.']],
+  [/deadlift|good-morning|romanian|swing/, ['Kolená mierne pokrčené, chrbát rovný.', 'Ohýbaj sa v bokoch a posúvaj ich dozadu, záťaž drž pri tele.', 'Vystri sa zatlačením bokov vpred, nezakláňaj sa.']],
+  [/hip-thrust|bridge/, ['Chodidlá pod kolenami.', 'Zatlač do piat a dvihni boky, stiahni zadok.', 'Neprehýbaj sa v krížoch, spúšťaj pomaly.']],
+  [/triceps|press-down|pushdown|skull|kickback|dip/, ['Lakte drž blízko tela a nehýb nimi do strán.', 'Vystri ruky a stiahni triceps.', 'Vracaj sa kontrolovane.']],
+  [/curl/, ['Lakte pri tele, ramená uvoľnené.', 'Zdvihni záťaž bez pohupovania trupu.', 'Spúšťaj pomaly takmer do vystretia.']],
+  [/raise|reverse-fly/, ['Lakte mierne pokrčené.', 'Dvíhaj zhruba po úroveň ramien, bez švihu.', 'Ramená nedvíhaj k ušiam, spúšťaj pomaly.']],
+  [/row/, ['Chrbát rovný, stred spevnený.', 'Ťahaj lakte dozadu a stiahni lopatky.', 'Pomaly vystri ruky, neguľ sa.']],
+  [/pulldown|pull-up|chin-up/, ['Začni s vystretými rukami a ramenami dole od uší.', 'Ťahaj lakte dole k bokom, hrudník hore.', 'Vracaj sa pomaly, bez hojdania.']],
+  [/bench|push-up|pushup|chest|fly/, ['Lopatky stiahni k sebe a telo spevni.', 'Spúšťaj k hrudníku, lakte zhruba 45° od tela.', 'S výdychom vytlač, ramená nevysúvaj dopredu.']],
+  [/shoulder|overhead|press|pike/, ['Spevni brucho a zadok.', 'Tlač priamo nad hlavu.', 'Neprehýbaj sa v krížoch, spúšťaj kontrolovane.']],
+  [/plank|dead-bug|bird-dog/, ['Telo drž v jednej línii, nezadržuj dych.', 'Brucho a zadok maj stiahnuté.', 'Skonči, keď sa začneš prehýbať.']],
+  [/crunch|sit-up|leg-raise/, ['Kríže drž pri podložke alebo pod kontrolou.', 'S výdychom pohyb veď bruchom, neťahaj za krk.', 'Vracaj sa pomaly.']],
+]
+const basics = ['Začni s ľahkou záťažou a sleduj 3D ukážku.', 'Pohyb rob pomaly a v plnom rozsahu, ktorý zvládneš bez bolesti.', 'S námahou vydychuj, pri návrate sa nadychuj.']
+
 let open = ''
 let timer = 0
 const stage = document.createElement('canvas')
@@ -165,6 +195,11 @@ function detail(e: Exercise, key: string) {
   }
   box.append(stage, sexes)
 
+  box.append(el('h4', 'Ako na to'))
+  const steps = el('ol', '', 'muted')
+  for (const step of guides.find(([pattern]) => pattern.test(e.id))?.[1] ?? basics) steps.append(el('li', step))
+  box.append(steps)
+
   if (e.mistakes?.length) {
     box.append(el('h4', 'Technika'))
     const row = el('div', '', 'row')
@@ -195,15 +230,17 @@ function detail(e: Exercise, key: string) {
   box.append(el('h4', 'Tvoj výkon'))
   const last = log[e.id]
   const goal = !last ? 'Zatiaľ bez záznamu.'
-    : `Minule ${last.kg} kg × ${last.reps}. Dnes skús ${last.reps < 12 ? `${last.kg} kg × ${last.reps + 1}` : last.kg ? `${last.kg + 2.5} kg × 8` : 'pomalšie alebo sériu navyše'}.`
+    : `Minule ${last.sets ? `${last.sets} série × ` : ''}${last.kg} kg × ${last.reps}. Dnes skús ${last.reps < 12 ? `${last.kg} kg × ${last.reps + 1}` : last.kg ? `${last.kg + 2.5} kg × 8` : 'pomalšie alebo sériu navyše'}.`
   box.append(el('div', goal, 'muted'))
   const inputs = el('div', '', 'row')
   const kg = el('input') as HTMLInputElement
   const reps = el('input') as HTMLInputElement
-  kg.type = reps.type = 'number'
+  const sets = el('input') as HTMLInputElement
+  kg.type = reps.type = sets.type = 'number'
+  sets.placeholder = 'série'
   kg.placeholder = 'kg'
   reps.placeholder = 'opakovania'
-  inputs.append(kg, reps)
+  inputs.append(sets, reps, kg)
 
   const rest = button('⏱ Pauza 90 s', () => {
     clearInterval(timer)
@@ -217,7 +254,7 @@ function detail(e: Exercise, key: string) {
   const finish = button(done[key] ? '↩ Ešte nie je hotové' : '✔ Hotovo', () => {
     done[key] = !done[key]
     if (done[key] && Number(reps.value) > 0) {
-      log[e.id] = { kg: Number(kg.value), reps: Number(reps.value) }
+      log[e.id] = { kg: Number(kg.value), reps: Number(reps.value), sets: Number(sets.value) || 3 }
       save('gym-log', log)
     }
     save('gym-done', done)
@@ -240,7 +277,7 @@ function button(text: string, onclick: () => void, on = false) {
 
 function render() {
   if (!catalog.length) return
-  $('info').textContent = `v4 · ${catalog.length} cvikov`
+  $('info').textContent = `v6 · ${catalog.length} cvikov`
   const p = profile()
   save('gym-state2', state)
   $('gym').className = state.home ? '' : 'on'
@@ -257,7 +294,12 @@ function render() {
     ? [0, 1, 2, 3].map((i) => button(`${i + 1}. týždeň`, () => { state.week = i; render() }, i === week))
     : []))
   const focus = document.createElement('select')
-  focus.replaceChildren(...Object.keys(plans).map((name) => new Option(name)))
+  for (const [label, names] of [['Partie spolu', groups], ['Jeden sval', singles.map(([name]) => name)]] as const) {
+    const group = document.createElement('optgroup')
+    group.label = label
+    group.append(...names.map((name) => new Option(name)))
+    focus.append(group)
+  }
   focus.value = p.weeks[week]
   focus.onchange = () => { p.weeks[week] = focus.value; render() }
   $('focus').replaceChildren('Čo cvičiť:', focus)
@@ -283,7 +325,7 @@ function render() {
       const text = el('span')
       text.append(el('small', `${done[key] ? '✔ Hotovo · ' : now ? '▶ Teraz cvičíš · ' : ''}${slots[slot][0]}`),
         el('b', e ? e.name : 'pre túto partiu nie je cvik bez náradia'))
-      head.append(text, el('i', '3 × 8–12'))
+      head.append(text, el('i', `${(e && log[e.id]?.sets) || 3} × 8–12`))
       card.append(head)
       if (e && open === place) { card.append(detail(e, key)); current = e }
       return card
