@@ -1,193 +1,193 @@
-import { ExercisePlayer, type Mistake, type Sex } from './player'
+import { ExercisePlayer } from './player'
 
-interface Exercise {
-  id: string
-  name: string
-  fps: number
-  frames: number
-  /** In the order of the clip. The hardest working muscle has a share of 1. */
-  muscles: { name: string; share: number }[]
-  mistakes: (Mistake & { label: string })[]
+type Exercise = { id: string; name: string; muscles: { name: string; share: number }[] }
+
+const slots: Record<string, [string, RegExp]> = {
+  chest: ['Hrudník', /chest|pec/i],
+  back: ['Chrbát', /lats|upper back/i],
+  shoulders: ['Ramená', /delts/i],
+  biceps: ['Biceps', /bicep/i],
+  triceps: ['Triceps', /tricep/i],
+  quads: ['Predné stehná', /quads/i],
+  hams: ['Zadné stehná', /hamstring/i],
+  glutes: ['Zadok', /glute/i],
+  core: ['Brucho a stred', /core|abs|obliq/i],
 }
+
+// každá partia má 3 rôzne dni, ktoré sa v týždni striedajú
+const plans: Record<string, string[][]> = {
+  'Celé telo': [['quads', 'chest', 'back', 'core'], ['hams', 'shoulders', 'back', 'biceps'], ['glutes', 'chest', 'triceps', 'core']],
+  'Vrch tela': [['chest', 'back', 'shoulders', 'triceps', 'biceps'], ['back', 'chest', 'biceps', 'shoulders', 'core'], ['shoulders', 'back', 'chest', 'triceps', 'biceps']],
+  'Nohy a zadok': [['quads', 'glutes', 'hams', 'quads', 'core'], ['glutes', 'hams', 'quads', 'glutes'], ['hams', 'quads', 'glutes', 'hams', 'core']],
+  'Ruky': [['biceps', 'triceps', 'biceps', 'triceps'], ['triceps', 'biceps', 'shoulders', 'triceps'], ['biceps', 'shoulders', 'triceps', 'biceps']],
+  'Chrbát': [['back', 'back', 'back', 'biceps'], ['back', 'back', 'shoulders', 'core'], ['back', 'biceps', 'back', 'back']],
+  'Hrudník': [['chest', 'chest', 'chest', 'triceps'], ['chest', 'chest', 'shoulders', 'core'], ['chest', 'triceps', 'chest', 'chest']],
+  'Ramená': [['shoulders', 'shoulders', 'shoulders', 'core'], ['shoulders', 'shoulders', 'triceps'], ['shoulders', 'back', 'shoulders', 'shoulders']],
+  'Brucho': [['core', 'core', 'core', 'core'], ['core', 'core', 'core', 'glutes'], ['core', 'core', 'back', 'core']],
+}
+
+const weekdays: Record<number, string[]> = {
+  2: ['Pondelok', 'Štvrtok'],
+  3: ['Pondelok', 'Streda', 'Piatok'],
+  4: ['Pondelok', 'Utorok', 'Štvrtok', 'Piatok'],
+  5: ['Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok'],
+}
+
+type Profile = { name: string; length: 'day' | 'week' | 'month'; perWeek: number; weeks: string[]; shift: number }
+const fresh = (name: string): Profile =>
+  ({ name, length: 'week', perWeek: 3, weeks: ['Vrch tela', 'Nohy a zadok', 'Celé telo', 'Vrch tela'], shift: 0 })
+
+const equipment = /barbell|dumbbell|kettlebell|cable|machine|smith|lever|sled|band|pulldown|press-down|pushdown|bench|pull-up|chin-up|ring|trx|ball|plate|box/
+const homeMove = /bodyweight|push-up|pushup|plank|lunge|bridge|crunch|pike|superman|bird-dog|dead-bug/
+const gymMove = /barbell|dumbbell|cable|machine|smith|lever|pulldown|leg-press|pull-up/
+
+const read = <T>(key: string, fallback: T): T => {
+  try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback }
+}
+const save = (key: string, value: unknown) => {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* bez ukladania */ }
+}
+
+const state = read('gym-state2', { home: false, sex: 'male', active: 0, week: 0, profiles: [fresh('Môj plán')] })
+const log = read<Record<string, { kg: number; reps: number }>>('gym-log', {})
+const profile = () => state.profiles[state.active]
+
+document.body.innerHTML = `
+<style>
+  body{margin:0;padding:0;background:#111418;color:#eef;font-family:system-ui,sans-serif;overflow:auto}
+  #app{max-width:560px;margin:auto;padding:12px}
+  #view{width:100%;height:46vh;display:block;border-radius:12px;background:#1b2027;touch-action:none}
+  .row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}
+  button,select,input{font:inherit;padding:10px;border-radius:10px;border:1px solid #333c48;background:#1b2027;color:inherit}
+  input{width:70px}
+  .on{background:#2f6fed;border-color:#2f6fed}
+  h4{margin:16px 0 4px}
+  #list button{display:block;width:100%;text-align:left;margin:6px 0}
+</style>
+<div id="app">
+  <div class="row"><select id="profile"></select><button id="add">+ Profil</button><button id="home"></button><button id="sex"></button></div>
+  <div class="row">
+    <select id="length"><option value="day">Jeden deň</option><option value="week">Týždeň</option><option value="month">Mesiac</option></select>
+    <select id="perWeek"><option value="2">2× týždenne</option><option value="3">3× týždenne</option><option value="4">4× týždenne</option><option value="5">5× týždenne</option></select>
+  </div>
+  <div class="row" id="focus"></div>
+  <div class="row" id="weeks"></div>
+  <canvas id="view"></canvas>
+  <h3 id="title"></h3>
+  <div class="row">
+    <input id="kg" type="number" step="0.5" min="0" placeholder="kg">
+    <input id="reps" type="number" min="1" placeholder="opak.">
+    <button id="done">Zapísať</button>
+  </div>
+  <div id="tip"></div>
+  <div id="list"></div>
+  <button id="next">Navrhni iné cviky</button>
+</div>`
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const time = $<HTMLInputElement>('time')
-const search = $<HTMLInputElement>('search')
-const filter = $<HTMLSelectElement>('muscle')
-const message = $('message')
-
-let exercises: Exercise[] = []
-let shown: Exercise[] = []
+const player = new ExercisePlayer($<HTMLCanvasElement>('view'), { data: './data' })
+let catalog: Exercise[] = []
 let current: Exercise | undefined
-let sex: Sex = 'male'
-let muscle = 0
-let mistake: Mistake | null = null
-let wrong = false
 
-const player = new ExercisePlayer($<HTMLCanvasElement>('stage'), {
-  data: import.meta.env.BASE_URL,
-  onFrame(frame) {
-    time.value = String(frame)
-    time.style.setProperty('--at', `${(100 * frame) / Math.max(1, player.frames - 1)}%`)
-    $('frame').textContent = `${frame + 1} / ${player.frames}`
-  },
-  onMuscle: (hit) => pickMuscle(hit === muscle ? 0 : hit),
-})
-
-function say(text: string) {
-  message.textContent = text
-  message.hidden = !text
+function pick(slot: string, turn: number, used: Set<string>): Exercise | undefined {
+  const match = slots[slot][1]
+  const found = catalog.filter((e) =>
+    !used.has(e.id) &&
+    e.muscles.some((m) => m.share === 1 && match.test(m.name)) &&
+    (state.home ? homeMove.test(e.id) && !equipment.test(e.id) : gymMove.test(e.id)))
+  return found[turn % found.length]
 }
 
-function chip(text: string, onclick: () => void) {
-  const button = document.createElement('button')
-  button.textContent = text
-  button.onclick = onclick
-  return button
-}
-
-function pickMuscle(index: number) {
-  muscle = index
-  player.select(index)
-  press()
-}
-
-/** Shows a mistake, or the good form at the same place. Without a mistake the whole body is shown. */
-function show(next: Mistake | null, bad: boolean) {
-  mistake = next
-  wrong = Boolean(next) && bad
-  player.compare(mistake, wrong)
-  press()
-}
-
-function press() {
-  ;[...$('muscles').children].forEach((b, i) => b.setAttribute('aria-pressed', String(muscle === i + 1)))
-  ;[...$('mistakes').children].forEach((b, i) => {
-    b.setAttribute('aria-pressed', String(mistake?.id === current!.mistakes[i].id))
-    b.classList.toggle('good', !wrong)
-  })
-  for (const b of document.querySelectorAll<HTMLElement>('[data-form]')) {
-    b.setAttribute('aria-pressed', String((b.dataset.form === 'wrong') === wrong))
+function tip() {
+  const last = current && log[current.id]
+  let text = 'Zatiaľ bez záznamu.'
+  if (last) {
+    const goal = last.reps < 12 ? `${last.kg} kg × ${last.reps + 1}`
+      : last.kg > 0 ? `${last.kg + 2.5} kg × 8` : 'pridaj sériu alebo spomaľ pohyb'
+    text = `Minule ${last.kg} kg × ${last.reps}. Dnes skús: ${goal}`
   }
-  for (const b of document.querySelectorAll<HTMLElement>('[data-sex]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.sex === sex))
-  }
-  $('play').textContent = player.playing ? 'Pause' : 'Play'
+  $('tip').textContent = text
 }
 
-async function open() {
-  const [id, body] = location.hash.slice(1).split('/')
-  const next = exercises.find((e) => e.id === id) ?? exercises[0]
-  sex = body === 'female' ? 'female' : 'male'
-  current = next
-  muscle = 0
-  mistake = null
-  wrong = false
-  $('forms').hidden = !next.mistakes.length
-  document.title = `${next.name} · TalktoFit 3D Exercises`
-  $('name').textContent = next.name
-  $('muscles').replaceChildren(...next.muscles.map((m, i) => chip(m.name, () => pickMuscle(muscle === i + 1 ? 0 : i + 1))))
-  $('mistakes').replaceChildren(...next.mistakes.map((m) => chip(m.label, () => (mistake?.id === m.id && wrong ? show(null, false) : show(m, true)))))
-  time.max = String(next.frames - 1)
-  mark()
-  press()
-  say('')
-  try {
-    await player.load(next.id, sex, next.muscles.map((m) => m.share))
-  } catch (error) {
-    if (current !== next || (error instanceof DOMException && error.name === 'AbortError')) return
-    console.error(error)
-    say('This exercise could not be loaded. Check your connection and try again.')
-  }
+async function show(e: Exercise) {
+  current = e
+  $('title').textContent = e.name
+  tip()
+  await player.load(e.id, state.sex as 'male' | 'female', e.muscles.map((m) => m.share))
 }
 
-function go(id: string) {
-  location.hash = `${id}/${sex}`
+function button(text: string, onclick: () => void, on = false) {
+  const b = document.createElement('button')
+  b.textContent = text
+  b.className = on ? 'on' : ''
+  b.onclick = onclick
+  return b
 }
 
-function mark() {
-  $('list').querySelector('[aria-current]')?.removeAttribute('aria-current')
-  const link = $('list').querySelector(`[data-id="${current?.id}"]`)
-  link?.setAttribute('aria-current', 'true')
-  link?.scrollIntoView({ block: 'nearest' })
+function render() {
+  const p = profile()
+  save('gym-state2', state)
+  $('home').textContent = state.home ? '🏠 Doma' : '🏋️ Fitko'
+  $('sex').textContent = state.sex === 'male' ? 'Muž' : 'Žena'
+  const list = $<HTMLSelectElement>('profile')
+  list.replaceChildren(...state.profiles.map((x, i) => new Option(x.name, String(i))))
+  list.value = String(state.active)
+  $<HTMLSelectElement>('length').value = p.length
+  $<HTMLSelectElement>('perWeek').value = String(p.perWeek)
+  $('perWeek').hidden = p.length === 'day'
+
+  const week = p.length === 'month' ? state.week : 0
+  $('weeks').replaceChildren(...(p.length === 'month'
+    ? [0, 1, 2, 3].map((i) => button(`${i + 1}. týždeň`, () => { state.week = i; render() }, i === week))
+    : []))
+  const focus = document.createElement('select')
+  focus.replaceChildren(...Object.keys(plans).map((name) => new Option(name)))
+  focus.value = p.weeks[week]
+  focus.onchange = () => { p.weeks[week] = focus.value; render() }
+  $('focus').replaceChildren('Čo cvičiť:', focus)
+
+  const days = p.length === 'day' ? ['Dnešný tréning'] : weekdays[p.perWeek]
+  let first: Exercise | undefined
+  $('list').replaceChildren(...days.flatMap((name, day) => {
+    const title = document.createElement('h4')
+    title.textContent = name
+    const used = new Set<string>()
+    const rows = plans[p.weeks[week]][day % 3].map((slot) => {
+      const e = pick(slot, p.shift + week * 7 + day * 2, used)
+      if (e) { used.add(e.id); first ??= e }
+      const b = button(`${slots[slot][0]}: ${e ? `${e.name} · 3 × 8–12` : 'nenašiel sa cvik'}`, () => {
+        if (!e) return
+        void show(e)
+        $('view').scrollIntoView({ behavior: 'smooth' })
+      })
+      return b
+    })
+    return [title, ...rows]
+  }))
+  if (first) void show(first)
 }
 
-function list() {
-  const words = search.value.toLowerCase().split(/\s+/)
-  shown = exercises.filter(
-    (e) => words.every((w) => e.name.toLowerCase().includes(w)) && (!filter.value || e.muscles.some((m) => m.name === filter.value)),
-  )
-  $('count').textContent = shown.length === 1 ? '1 exercise' : `${shown.length} exercises`
-  $('list').replaceChildren(
-    ...shown.map((e) => {
-      const item = document.createElement('li')
-      const link = document.createElement('a')
-      link.href = `#${e.id}/${sex}`
-      link.dataset.id = e.id
-      link.textContent = e.name
-      link.onclick = (event) => {
-        if (event.metaKey || event.ctrlKey) return
-        event.preventDefault()
-        go(e.id)
-      }
-      item.append(link)
-      return item
-    }),
-  )
-  mark()
+$<HTMLSelectElement>('profile').onchange = (ev) => { state.active = Number((ev.target as HTMLSelectElement).value); state.week = 0; render() }
+$('add').onclick = () => {
+  const name = window.prompt('Názov profilu')?.trim()
+  if (!name) return
+  state.active = state.profiles.push(fresh(name)) - 1
+  state.week = 0
+  render()
+}
+$<HTMLSelectElement>('length').onchange = (ev) => { profile().length = (ev.target as HTMLSelectElement).value as Profile['length']; state.week = 0; render() }
+$<HTMLSelectElement>('perWeek').onchange = (ev) => { profile().perWeek = Number((ev.target as HTMLSelectElement).value); render() }
+$('home').onclick = () => { state.home = !state.home; render() }
+$('sex').onclick = () => { state.sex = state.sex === 'male' ? 'female' : 'male'; render() }
+$('next').onclick = () => { profile().shift++; render() }
+$('done').onclick = () => {
+  const reps = Number($<HTMLInputElement>('reps').value)
+  if (!current || reps < 1) return
+  log[current.id] = { kg: Number($<HTMLInputElement>('kg').value), reps }
+  save('gym-log', log)
+  tip()
 }
 
-function step(by: number) {
-  if (!shown.length) return
-  const at = shown.findIndex((e) => e.id === current?.id)
-  go(shown[at < 0 ? 0 : (at + by + shown.length) % shown.length].id)
-}
-
-function toggle() {
-  if (player.playing) player.pause()
-  else player.play()
-  press()
-}
-
-$('previous').onclick = () => step(-1)
-$('next').onclick = () => step(1)
-$('play').onclick = toggle
-time.oninput = () => {
-  player.pause()
-  player.seek(Number(time.value))
-  press()
-}
-$<HTMLSelectElement>('speed').onchange = (e) => (player.speed = Number((e.target as HTMLSelectElement).value))
-search.oninput = filter.onchange = list
-for (const b of document.querySelectorAll<HTMLElement>('[data-sex]')) {
-  b.onclick = () => (location.hash = `${current?.id}/${b.dataset.sex}`)
-}
-for (const b of document.querySelectorAll<HTMLElement>('[data-form]')) {
-  // A second click on the good form goes back to the whole body.
-  b.onclick = () => (b.dataset.form === 'wrong' ? show(mistake ?? current!.mistakes[0], true) : show(wrong ? mistake : null, false))
-}
-addEventListener('hashchange', open)
-addEventListener('keydown', (e) => {
-  if (e.target !== document.body) return
-  if (e.key === ' ') {
-    e.preventDefault()
-    toggle()
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    player.pause()
-    player.seek(player.frame + (e.key === 'ArrowLeft' ? -1 : 1))
-    press()
-  }
-})
-
-fetch(`${import.meta.env.BASE_URL}catalog.json`)
-  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-  .then((all: Exercise[]) => {
-    exercises = all
-    for (const name of [...new Set(all.flatMap((e) => e.muscles.map((m) => m.name)))].sort()) filter.add(new Option(name))
-    list()
-    return open()
-  })
-  .catch((error) => {
-    console.error(error)
-    say('The exercise list could not be loaded.')
-  })
+void fetch('./data/catalog.json')
+  .then((r) => r.json())
+  .then((data: Exercise[]) => { catalog = data; render() })
