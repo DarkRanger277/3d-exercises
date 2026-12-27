@@ -54,7 +54,9 @@ const profile = () => state.profiles[state.active]
 
 document.body.innerHTML = `
 <style>
-  body{margin:0;padding:0;background:#111418;color:#eef;font-family:system-ui,sans-serif;overflow:auto}
+  html,body{height:auto!important;min-height:100%;overflow:visible!important;background:#111418!important;color-scheme:dark}
+  body{margin:0;padding:0;color:#eef;font-family:system-ui,sans-serif}
+  h3,h4{color:#eef}
   #app{max-width:560px;margin:auto;padding:12px}
   #view{width:100%;height:46vh;display:block;border-radius:12px;background:#1b2027;touch-action:none}
   .row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}
@@ -85,7 +87,7 @@ document.body.innerHTML = `
 </div>`
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const player = new ExercisePlayer($<HTMLCanvasElement>('view'), { data: './data' })
+let player: ExercisePlayer
 let catalog: Exercise[] = []
 let current: Exercise | undefined
 
@@ -125,6 +127,7 @@ function button(text: string, onclick: () => void, on = false) {
 }
 
 function render() {
+  if (!catalog.length) return
   const p = profile()
   save('gym-state2', state)
   $('home').textContent = state.home ? '🏠 Doma' : '🏋️ Fitko'
@@ -188,6 +191,22 @@ $('done').onclick = () => {
   tip()
 }
 
-void fetch('./data/catalog.json')
-  .then((r) => r.json())
-  .then((data: Exercise[]) => { catalog = data; render() })
+// dáta skúša na stránke appky a ako zálohu priamo z GitHubu
+const sources = ['./data', '.', 'https://raw.githubusercontent.com/cihataykas/talktofit-3d-exercises/main/data']
+
+async function start() {
+  $('title').textContent = 'Načítavam cviky…'
+  for (const data of sources) {
+    try {
+      const json: unknown = await (await fetch(`${data}/catalog.json`)).json()
+      if (!Array.isArray(json) || !json.length) continue
+      catalog = json as Exercise[]
+      player = new ExercisePlayer($<HTMLCanvasElement>('view'), { data })
+      render()
+      return
+    } catch { /* skúsi ďalší zdroj */ }
+  }
+  $('title').textContent = 'Cviky sa nepodarilo načítať. Skontroluj internet a obnov stránku.'
+}
+
+void start()
