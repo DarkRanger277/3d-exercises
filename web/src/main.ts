@@ -47,9 +47,14 @@ type Profile = { name: string; length: 'day' | 'week' | 'month'; perWeek: number
 const fresh = (name: string): Profile =>
   ({ name, length: 'week', perWeek: 3, weeks: ['Vrch tela', 'Nohy a zadok', 'Celé telo', 'Vrch tela'], shift: 0 })
 
-const equipment = /barbell|dumbbell|kettlebell|cable|machine|smith|lever|sled|band|pulldown|press-down|pushdown|bench|pull-up|chin-up|ring|trx|ball|plate|box/
+const equipment = /barbell|dumbbell|kettlebell|cable|machine|smith|lever|sled|band|pulldown|press-down|pushdown|bench|pull-up|chin-up|\bring\b|trx|ball|plate|box/
 const homeMove = /bodyweight|push-up|pushup|plank|lunge|bridge|crunch|pike|superman|bird-dog|dead-bug/
-const gymMove = /barbell|dumbbell|cable|machine|smith|lever|pulldown|leg-press|pull-up/
+const gymMove = /barbell|dumbbell|cable|machine|smith|lever|pulldown|leg-press|pull-up|kettlebell/
+
+const machineMove = /machine|cable|smith|lever|pulldown|leg-press|pushdown|press-down|leg-curl|leg-extension|pec-deck/
+const freeWeight = /barbell|dumbbell|kettlebell/
+// cviky s jednoručkami, ktoré doma nejdú bez lavičky alebo ďalšieho náradia
+const needsMore = /barbell|cable|machine|smith|lever|bench|incline|decline|preacher|ball|band|pulldown/
 
 const read = <T>(key: string, fallback: T): T => {
   try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback }
@@ -58,7 +63,7 @@ const save = (key: string, value: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* bez ukladania */ }
 }
 
-const state = read('gym-state2', { home: false, sex: 'male', active: 0, week: 0, profiles: [fresh('Môj plán')] })
+const state = read('gym-state2', { lang: 'sk', home: false, kettlebells: false, gymKit: '', machines: false, dumbbells: null as boolean | null, sex: 'male', active: 0, week: 0, profiles: [fresh('Môj plán')] })
 const log = read<Record<string, { kg: number; reps: number; sets?: number }>>('gym-log', {})
 const done = read<Record<string, boolean>>('gym-done', {})
 const profile = () => state.profiles[state.active]
@@ -73,6 +78,10 @@ const mistakeNames: Record<string, string> = {
   'Knees cave in': 'Kolená padajú dnu', 'Heels come off the floor': 'Päty sa dvíhajú', 'Back rounds': 'Guľatý chrbát',
   'Chest falls forward': 'Hrudník padá dopredu', 'Squat is too shallow': 'Plytký drep',
 }
+
+const english: Record<string, string> = {"posilňovňa": "gym", "cvičenie doma": "home workout", "Jeden deň": "One day", "Týždeň": "Week", "Mesiac": "Month", "Navrhni iné cviky": "Suggest other exercises", "Zrušiť odškrtnutia": "Reset checkmarks", "Celé telo": "Full body", "Vrch tela": "Upper body", "Nohy a zadok": "Legs and glutes", "Ruky": "Arms", "Biceps": "Biceps", "Triceps": "Triceps", "Predlaktia": "Forearms", "Hrudník": "Chest", "Chrbát": "Back", "Trapézy": "Traps", "Ramená": "Shoulders", "Brucho": "Abs", "Brucho a stred": "Abs and core", "Zadok": "Glutes", "Predné stehná": "Quads", "Zadné stehná": "Hamstrings", "Vnútorné stehná": "Adductors", "Lýtka": "Calves", "Pondelok": "Monday", "Utorok": "Tuesday", "Streda": "Wednesday", "Štvrtok": "Thursday", "Piatok": "Friday", "Dnešný tréning": "Today", "Partie spolu": "Muscle groups", "Jeden sval": "Single muscle", "Čo cvičiť:": "Train:", "Muž": "Male", "Žena": "Female", "Ako na to": "How to do it", "Technika": "Form", "✅ Správne": "✅ Correct", "Klikni na chybu a potom porovnaj so správnou formou.": "Tap a mistake, then compare it with correct form.", "Zapojené svaly": "Muscles worked", "Tvoj výkon": "Your performance", "⏱ Pauza 90 s": "⏱ Rest 90 s", "↩ Ešte nie je hotové": "↩ Not done yet", "✔ Hotovo": "✔ Done", "pre túto voľbu sa cvik nenašiel": "no exercise found for this choice", "Máš doma činky?": "What weights do you have at home?", "Na čom chceš cvičiť?": "What do you want to train with?", "Jednoručky": "Dumbbells", "Nemám činky": "No weights", "Len stroje": "Machines only", "Všetko": "Everything", "Len kettlebell": "Kettlebells only", "Boky drž pritlačené a stred spevnený.": "Keep your hips down and core braced.", "Pokrč kolená a pritiahni päty k zadku.": "Bend your knees and pull your heels to your glutes.", "Vracaj sa pomaly, bez švihu.": "Return slowly, without swinging.", "Sadni si tak, aby kolená boli v osi stroja.": "Sit with your knees in line with the pivot.", "Vystri nohy a hore krátko zadrž.": "Extend your legs and pause at the top.", "Spúšťaj pomaly.": "Lower slowly.", "Postav sa na špičky čo najvyššie.": "Rise onto your toes as high as you can.", "Hore zadrž sekundu.": "Hold for a second at the top.", "Päty spusti pomaly do natiahnutia.": "Lower your heels slowly into a stretch.", "Urob dosť dlhý krok, trup drž vzpriamený.": "Take a long enough step and stay upright.", "Klesaj kolmo dole, predné koleno smeruje nad špičku.": "Drop straight down, front knee tracking over the toes.", "Zatlač do celej prednej nohy a vstaň.": "Push through the whole front foot to stand.", "Chodidlá na šírku ramien, špičky mierne von.": "Feet shoulder-width, toes slightly out.", "Nádych, boky dozadu a dole, kolená tlač v smere špičiek.": "Breathe in, hips back and down, knees in line with toes.", "Chrbát rovný, päty na zemi alebo opierke. S výdychom hore.": "Flat back, heels down. Breathe out on the way up.", "Kolená mierne pokrčené, chrbát rovný.": "Soft knees, flat back.", "Ohýbaj sa v bokoch a posúvaj ich dozadu, záťaž drž pri tele.": "Hinge at the hips, keep the weight close.", "Vystri sa zatlačením bokov vpred, nezakláňaj sa.": "Drive hips forward to stand, do not lean back.", "Chodidlá pod kolenami.": "Feet under your knees.", "Zatlač do piat a dvihni boky, stiahni zadok.": "Push through your heels, lift and squeeze your glutes.", "Neprehýbaj sa v krížoch, spúšťaj pomaly.": "Do not arch your lower back, lower slowly.", "Lakte drž blízko tela a nehýb nimi do strán.": "Keep elbows close and still.", "Vystri ruky a stiahni triceps.": "Extend your arms and squeeze the triceps.", "Vracaj sa kontrolovane.": "Return under control.", "Lakte pri tele, ramená uvoľnené.": "Elbows by your sides, shoulders relaxed.", "Zdvihni záťaž bez pohupovania trupu.": "Curl without swinging your torso.", "Spúšťaj pomaly takmer do vystretia.": "Lower slowly to nearly straight.", "Lakte mierne pokrčené.": "Elbows slightly bent.", "Dvíhaj zhruba po úroveň ramien, bez švihu.": "Raise to about shoulder height, no momentum.", "Ramená nedvíhaj k ušiam, spúšťaj pomaly.": "Keep shoulders down, lower slowly.", "Chrbát rovný, stred spevnený.": "Flat back, braced core.", "Ťahaj lakte dozadu a stiahni lopatky.": "Pull elbows back and squeeze shoulder blades.", "Pomaly vystri ruky, neguľ sa.": "Extend arms slowly without rounding.", "Začni s vystretými rukami a ramenami dole od uší.": "Start with straight arms, shoulders away from ears.", "Ťahaj lakte dole k bokom, hrudník hore.": "Drive elbows to your sides, chest up.", "Vracaj sa pomaly, bez hojdania.": "Return slowly without swaying.", "Lopatky stiahni k sebe a telo spevni.": "Pull shoulder blades together and brace.", "Spúšťaj k hrudníku, lakte zhruba 45° od tela.": "Lower to the chest, elbows about 45° out.", "S výdychom vytlač, ramená nevysúvaj dopredu.": "Press as you breathe out, keep shoulders back.", "Spevni brucho a zadok.": "Brace abs and glutes.", "Tlač priamo nad hlavu.": "Press straight overhead.", "Neprehýbaj sa v krížoch, spúšťaj kontrolovane.": "Do not arch, lower under control.", "Telo drž v jednej línii, nezadržuj dych.": "Keep a straight line and keep breathing.", "Brucho a zadok maj stiahnuté.": "Keep abs and glutes tight.", "Skonči, keď sa začneš prehýbať.": "Stop when your back starts to sag.", "Kríže drž pri podložke alebo pod kontrolou.": "Keep your lower back down or controlled.", "S výdychom pohyb veď bruchom, neťahaj za krk.": "Lead with your abs, do not pull your neck.", "Vracaj sa pomaly.": "Return slowly.", "Začni s ľahkou záťažou a sleduj 3D ukážku.": "Start light and follow the 3D demo.", "Pohyb rob pomaly a v plnom rozsahu, ktorý zvládneš bez bolesti.": "Move slowly through a pain-free full range.", "S námahou vydychuj, pri návrate sa nadychuj.": "Breathe out on effort, in on the return."}
+const isEn = () => state.lang === 'en'
+const tr = (text: string) => (isEn() ? english[text] ?? text : text)
 
 document.body.innerHTML = `
 <style>
@@ -112,9 +121,10 @@ document.body.innerHTML = `
   #clear{width:100%;margin-top:8px}
 </style>
 <div id="app">
-  <header><h1>Môj<span>Tréning</span></h1><div id="info"></div></header>
+  <header><h1><b id="title1"></b><span id="title2"></span></h1><button id="lang"></button><div id="info"></div></header>
   <div class="row"><select id="profile"></select><button id="add">+ Profil</button></div>
-  <div class="row seg"><button id="gym">🏋️ Fitko<small>s činkami a strojmi</small></button><button id="home">🏠 Doma<small>len vlastná váha</small></button></div>
+  <div class="row seg"><button id="gym">🏋️ Fitko<small>posilňovňa</small></button><button id="home">🏠 Doma<small>cvičenie doma</small></button></div>
+  <div id="gear"></div>
   <div class="row">
     <select id="length"><option value="day">Jeden deň</option><option value="week">Týždeň</option><option value="month">Mesiac</option></select>
     <select id="perWeek"><option value="2">2× týždenne</option><option value="3">3× týždenne</option><option value="4">4× týždenne</option><option value="5">5× týždenne</option></select>
@@ -131,10 +141,21 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 let player: ExercisePlayer | undefined
 let base = ''
 let catalog: Exercise[] = []
+const kit = () => state.gymKit || (state.machines ? 'machines' : 'all')
+
+function allowed(id: string) {
+  if (state.home) {
+    const bodyweight = homeMove.test(id) && !equipment.test(id)
+    return bodyweight || (((!!state.dumbbells && id.includes('dumbbell')) || (state.kettlebells && id.includes('kettlebell'))) && !needsMore.test(id))
+  }
+  if (kit() === 'kettlebell') return id.includes('kettlebell')
+  return kit() === 'machines' ? machineMove.test(id) && !freeWeight.test(id) : gymMove.test(id) || machineMove.test(id)
+}
+
 function pick(slot: string, turn: number, used: Set<string>): Exercise | undefined {
   const match = slots[slot][1]
   const usable = catalog.filter((e) =>
-    !used.has(e.id) && (state.home ? homeMove.test(e.id) && !equipment.test(e.id) : gymMove.test(e.id)))
+    !used.has(e.id) && allowed(e.id))
   // najprv hlavný sval, ak taký cvik nie je, aj vedľajší
   for (const min of [1, 0.5, 0.2]) {
     const found = usable.filter((e) => e.muscles.some((m) => m.share >= min && match.test(m.name)))
@@ -177,7 +198,7 @@ function compare(mistake: Mistake | null, wrong?: boolean) {
 
 function el(tag: string, text = '', cls = '') {
   const node = document.createElement(tag)
-  node.textContent = text
+  node.textContent = tr(text)
   node.className = cls
   return node
 }
@@ -208,13 +229,13 @@ function detail(e: Exercise, key: string) {
     const set = (b: HTMLElement) => { row.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)) }
     const good = button('✅ Správne', () => {
       if (chosen) compare(chosen, false)
-      note.textContent = 'Správna forma'
+      note.textContent = isEn() ? 'Correct form' : 'Správna forma'
       set(good)
     })
     row.append(good)
     for (const m of e.mistakes) {
-      const name = mistakeNames[m.label] ?? m.label
-      const b = button(`❌ ${name}`, () => { chosen = m; compare(m); note.textContent = `Chyba: ${name}`; set(b) })
+      const name = isEn() ? m.label : mistakeNames[m.label] ?? m.label
+      const b = button(`❌ ${name}`, () => { chosen = m; compare(m); note.textContent = `${isEn() ? 'Mistake' : 'Chyba'}: ${name}`; set(b) })
       row.append(b)
     }
     box.append(row, note)
@@ -224,12 +245,13 @@ function detail(e: Exercise, key: string) {
   for (const m of e.muscles) {
     const bar = el('div', '', 'bar')
     bar.style.width = `${m.share * 100}%`
-    box.append(el('div', muscleNames[m.name] ?? m.name), bar)
+    box.append(el('div', isEn() ? m.name : muscleNames[m.name] ?? m.name), bar)
   }
 
   box.append(el('h4', 'Tvoj výkon'))
   const last = log[e.id]
-  const goal = !last ? 'Zatiaľ bez záznamu.'
+  const goal = !last ? (isEn() ? 'No record yet.' : 'Zatiaľ bez záznamu.')
+    : isEn() ? `Last time ${last.sets ?? 3} sets × ${last.kg} kg × ${last.reps}. Try to add a rep or a little weight.`
     : `Minule ${last.sets ? `${last.sets} série × ` : ''}${last.kg} kg × ${last.reps}. Dnes skús ${last.reps < 12 ? `${last.kg} kg × ${last.reps + 1}` : last.kg ? `${last.kg + 2.5} kg × 8` : 'pomalšie alebo sériu navyše'}.`
   box.append(el('div', goal, 'muted'))
   const inputs = el('div', '', 'row')
@@ -237,9 +259,9 @@ function detail(e: Exercise, key: string) {
   const reps = el('input') as HTMLInputElement
   const sets = el('input') as HTMLInputElement
   kg.type = reps.type = sets.type = 'number'
-  sets.placeholder = 'série'
+  sets.placeholder = isEn() ? 'sets' : 'série'
   kg.placeholder = 'kg'
-  reps.placeholder = 'opakovania'
+  reps.placeholder = isEn() ? 'reps' : 'opakovania'
   inputs.append(sets, reps, kg)
 
   const rest = button('⏱ Pauza 90 s', () => {
@@ -247,7 +269,7 @@ function detail(e: Exercise, key: string) {
     const end = Date.now() + 90000
     timer = window.setInterval(() => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000))
-      rest.textContent = left ? `⏱ ${left} s` : '💪 Ďalšia séria!'
+      rest.textContent = left ? `⏱ ${left} s` : isEn() ? '💪 Next set!' : '💪 Ďalšia séria!'
       if (!left) clearInterval(timer)
     }, 250)
   })
@@ -269,19 +291,44 @@ function detail(e: Exercise, key: string) {
 
 function button(text: string, onclick: () => void, on = false) {
   const b = document.createElement('button')
-  b.textContent = text
+  b.textContent = tr(text)
   b.className = on ? 'on' : ''
   b.onclick = onclick
   return b
 }
 
+function translatePage() {
+  $('title1').textContent = isEn() ? 'My' : 'Môj'
+  $('title2').textContent = isEn() ? 'Workout' : 'Tréning'
+  $('lang').textContent = isEn() ? 'Slovenčina' : 'English'
+  $('add').textContent = isEn() ? '+ Profile' : '+ Profil'
+  $('next').textContent = tr('Navrhni iné cviky')
+  $('clear').textContent = tr('Zrušiť odškrtnutia')
+  for (const [id, icon, name, hint] of [['gym', '🏋️', isEn() ? 'Gym' : 'Fitko', 'posilňovňa'], ['home', '🏠', isEn() ? 'Home' : 'Doma', 'cvičenie doma']]) {
+    $(id).replaceChildren(`${icon} ${name}`, el('small', hint))
+  }
+  for (const o of Array.from($<HTMLSelectElement>('length').options)) o.text = tr({ day: 'Jeden deň', week: 'Týždeň', month: 'Mesiac' }[o.value] ?? o.value)
+  for (const o of Array.from($<HTMLSelectElement>('perWeek').options)) o.text = `${o.value}× ${isEn() ? 'a week' : 'týždenne'}`
+}
+
 function render() {
   if (!catalog.length) return
-  $('info').textContent = `v6 · ${catalog.length} cvikov`
+  $('info').textContent = `v8 · ${catalog.length} ${isEn() ? 'exercises' : 'cvikov'}`
   const p = profile()
   save('gym-state2', state)
   $('gym').className = state.home ? '' : 'on'
   $('home').className = state.home ? 'on' : ''
+  const choice = (text: string, on: boolean, pickIt: () => void) => button(text, () => { pickIt(); open = ''; render() }, on)
+  const row = el('div', '', 'row seg')
+  row.append(...(state.home
+    ? [choice('Jednoručky', !!state.dumbbells, () => { state.dumbbells = !state.dumbbells }),
+      choice('Kettlebell', state.kettlebells, () => { state.kettlebells = !state.kettlebells }),
+      choice('Nemám činky', !state.dumbbells && !state.kettlebells, () => { state.dumbbells = false; state.kettlebells = false })]
+    : [choice('Len stroje', kit() === 'machines', () => { state.gymKit = 'machines' }),
+      choice('Všetko', kit() === 'all', () => { state.gymKit = 'all' }),
+      choice('Len kettlebell', kit() === 'kettlebell', () => { state.gymKit = 'kettlebell' })]))
+  $('gear').replaceChildren(el('div', state.home ? 'Máš doma činky?' : 'Na čom chceš cvičiť?', 'muted'), row)
+  translatePage()
   const list = $<HTMLSelectElement>('profile')
   list.replaceChildren(...state.profiles.map((x, i) => new Option(x.name, String(i))))
   list.value = String(state.active)
@@ -291,18 +338,18 @@ function render() {
 
   const week = p.length === 'month' ? state.week : 0
   $('weeks').replaceChildren(...(p.length === 'month'
-    ? [0, 1, 2, 3].map((i) => button(`${i + 1}. týždeň`, () => { state.week = i; render() }, i === week))
+    ? [0, 1, 2, 3].map((i) => button(isEn() ? `Week ${i + 1}` : `${i + 1}. týždeň`, () => { state.week = i; render() }, i === week))
     : []))
   const focus = document.createElement('select')
   for (const [label, names] of [['Partie spolu', groups], ['Jeden sval', singles.map(([name]) => name)]] as const) {
     const group = document.createElement('optgroup')
-    group.label = label
-    group.append(...names.map((name) => new Option(name)))
+    group.label = tr(label)
+    group.append(...names.map((name) => new Option(tr(name), name)))
     focus.append(group)
   }
   focus.value = p.weeks[week]
   focus.onchange = () => { p.weeks[week] = focus.value; render() }
-  $('focus').replaceChildren('Čo cvičiť:', focus)
+  $('focus').replaceChildren(tr('Čo cvičiť:'), focus)
 
   const days = p.length === 'day' ? ['Dnešný tréning'] : weekdays[p.perWeek]
   let current: Exercise | undefined
@@ -323,8 +370,8 @@ function render() {
         render()
       })
       const text = el('span')
-      text.append(el('small', `${done[key] ? '✔ Hotovo · ' : now ? '▶ Teraz cvičíš · ' : ''}${slots[slot][0]}`),
-        el('b', e ? e.name : 'pre túto partiu nie je cvik bez náradia'))
+      text.append(el('small', `${done[key] ? (isEn() ? '✔ Done · ' : '✔ Hotovo · ') : now ? (isEn() ? '▶ Up now · ' : '▶ Teraz cvičíš · ') : ''}${tr(slots[slot][0])}`),
+        el('b', e ? e.name : 'pre túto voľbu sa cvik nenašiel'))
       head.append(text, el('i', `${(e && log[e.id]?.sets) || 3} × 8–12`))
       card.append(head)
       if (e && open === place) { card.append(detail(e, key)); current = e }
@@ -337,7 +384,7 @@ function render() {
 
 $<HTMLSelectElement>('profile').onchange = (ev) => { state.active = Number((ev.target as HTMLSelectElement).value); state.week = 0; render() }
 $('add').onclick = () => {
-  const name = window.prompt('Názov profilu')?.trim()
+  const name = window.prompt(isEn() ? 'Profile name' : 'Názov profilu')?.trim()
   if (!name) return
   state.active = state.profiles.push(fresh(name)) - 1
   state.week = 0
@@ -345,6 +392,7 @@ $('add').onclick = () => {
 }
 $<HTMLSelectElement>('length').onchange = (ev) => { profile().length = (ev.target as HTMLSelectElement).value as Profile['length']; state.week = 0; render() }
 $<HTMLSelectElement>('perWeek').onchange = (ev) => { profile().perWeek = Number((ev.target as HTMLSelectElement).value); render() }
+$('lang').onclick = () => { state.lang = isEn() ? 'sk' : 'en'; render() }
 $('gym').onclick = () => { state.home = false; open = ''; render() }
 $('home').onclick = () => { state.home = true; open = ''; render() }
 $('next').onclick = () => { profile().shift++; open = ''; render() }
